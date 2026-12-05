@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: locust-script
+  namespace: highload
+data:
+  locustfile.py: |
+    from locust import HttpUser, constant_throughput, task
+
+    class StreamUser(HttpUser):
+        wait_time = constant_throughput(10)
+
+        @task
+        def submit_event(self):
+            self.client.post(
+                "/analyze",
+                json={"device_id": "device-1", "cpu": 24.0, "rps": 480.0},
+                name="POST /analyze",
+            )
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: locust
+  namespace: highload
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: locust
+          image: locustio/locust:2.32.0
+          imagePullPolicy: Never
+          command: ["locust"]
+          args: ["--headless", "-f", "/mnt/locust/locustfile.py", "-u", "50", "-r", "10", "-t", "5m", "--host", "http://stream-service.highload.svc.cluster.local"]
+          volumeMounts: [{ name: script, mountPath: /mnt/locust }]
+          resources:
+            requests: { cpu: 250m, memory: 256Mi }
+            limits: { cpu: 1000m, memory: 512Mi }
+      volumes:
+        - name: script
+          configMap: { name: locust-script }

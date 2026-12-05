@@ -1,0 +1,7 @@
+namespace: highload
+prometheus:
+  image: prom/prometheus:v3.1.0
+grafana:
+  image: grafana/grafana:11.4.0
+alertmanager:
+  image: prom/alertmanager:v0.28.1

@@ -1,0 +1,9 @@
+.env
+locust-results/
+*.log
+*.out
+скриншоты/
+Исходники.zip
+Задание.pdf
+*.pdf
+*.docx

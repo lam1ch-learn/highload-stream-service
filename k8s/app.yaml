@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stream-service
+  namespace: highload
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: stream-service }
+  template:
+    metadata:
+      labels: { app: stream-service }
+    spec:
+      containers:
+        - name: app
+          image: stream-service:local
+          imagePullPolicy: Never
+          ports: [{ name: http, containerPort: 8080 }]
+          envFrom: [{ configMapRef: { name: stream-config } }]
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          readinessProbe: { httpGet: { path: /health, port: http }, initialDelaySeconds: 2, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /health, port: http }, initialDelaySeconds: 5, periodSeconds: 10 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: stream-service
+  namespace: highload
+spec:
+  selector: { app: stream-service }
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: stream-service
+  namespace: highload
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: stream-service }
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: stream-service
+  namespace: highload
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /analyze
+            pathType: Prefix
+            backend: { service: { name: stream-service, port: { number: 80 } } }
+          - path: /latest
+            pathType: Prefix
+            backend: { service: { name: stream-service, port: { number: 80 } } }
+          - path: /metrics
+            pathType: Prefix
+            backend: { service: { name: stream-service, port: { number: 80 } } }
